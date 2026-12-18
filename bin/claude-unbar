@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Strip Claude Code's ▎ bar from copied terminal output and rejoin wrapped lines.
+
+Reads text on stdin, writes the cleaned version to stdout.
+
+Wrap detection: the terminal wraps at a fixed column, so the longest line in the
+paste approximates that column. A line is treated as a wrapped continuation only
+if the first word of it could NOT have fit on the previous physical line —
+otherwise the terminal would have put it there.
+"""
+
+import os.path
+import re
+import sys
+import unicodedata
+
+BAR_RE = re.compile(r"^\s*▎ ?")
+# Lines that always start a new logical line: headings, bold labels,
+# blockquotes, table rows, list items, horizontal rules.
+MARKER_RE = re.compile(r"^\s*(#|\*\*|>|\|)|^\s*([-*+]|\d+[.)])\s|^\s*(-{3,}|_{3,})\s*$")
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
+# If no line is at least this wide, assume nothing was wrapped at all.
+MIN_WRAP_COLUMN = 60
+
+
+def visual_width(s):
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+
+def main():
+    text = sys.stdin.read().replace("\r\n", "\n").replace("\r", "\n")
+    lines = [BAR_RE.sub("", line).rstrip() for line in text.split("\n")]
+    while lines and lines[-1] == "":
+        lines.pop()
+
+    # Bar-less copies carry the terminal gutter as a uniform indent; strip only
+    # the shared prefix so fenced code and nested lists keep their indentation.
+    prefixes = [l[: len(l) - len(l.lstrip(" \t"))] for l in lines if l]
+    indent = len(os.path.commonprefix(prefixes)) if prefixes else 0
+    if indent:
+        lines = [l[indent:] for l in lines]
+
+    wrap_column = max((visual_width(l) for l in lines), default=0)
+
+    out = []
+    buf = ""
+    prev_width = 0
+    in_fence = False
+
+    def flush():
+        nonlocal buf
+        if buf:
+            out.append(buf)
+            buf = ""
+
+    for line in lines:
+        if FENCE_RE.match(line):
+            flush()
+            out.append(line)
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            flush()
+            out.append(line)
+            continue
+        if not line.strip():
+            flush()
+            out.append("")
+            continue
+        if MARKER_RE.match(line):
+            flush()
+            buf = line
+            prev_width = visual_width(line)
+            continue
+        first_word = line.strip().split(" ", 1)[0]
+        is_continuation = (
+            buf != ""
+            and wrap_column >= MIN_WRAP_COLUMN
+            and prev_width + 1 + visual_width(first_word) > wrap_column
+        )
+        if is_continuation:
+            buf = buf + " " + line.strip()
+        else:
+            flush()
+            buf = line
+        prev_width = visual_width(line)
+    flush()
+
+    sys.stdout.write("\n".join(out) + "\n")
+
+
+main()

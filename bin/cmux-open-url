@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# cmux-open-url: open a URL in a cmux browser pane in a dedicated workspace.
+# General-purpose helper — invoke directly with a URL, or call from a
+# build-tool plugin that has a post-server-start hook (e.g., a Vite plugin).
+#
+# Note: CRA's BROWSER env var does NOT work with this script. react-dev-utils
+# passes BROWSER to sindresorhus's `open` package as a macOS app name, not a
+# CLI command, so the script is never spawned. For CRA, set BROWSER=none and
+# open manually. Post-Vite, integrate via a Vite plugin's `configureServer`.
+#
+# Behavior:
+#   - If a workspace named $WORKSPACE_NAME (default "App") exists, navigate
+#     its first surface to the URL. If that surface isn't a browser, add a
+#     new browser pane to the workspace.
+#   - Otherwise, create a fresh workspace and open a browser pane there.
+#   - Either way, switch focus to the workspace.
+#
+# Override the workspace name with CMUX_OPEN_URL_WORKSPACE_NAME.
+
+set -euo pipefail
+
+URL="${1:-}"
+if [ -z "$URL" ]; then
+  echo "Usage: $0 <url>" >&2
+  exit 1
+fi
+
+WORKSPACE_NAME="${CMUX_OPEN_URL_WORKSPACE_NAME:-App}"
+
+# Find an existing workspace with this name
+existing_ws=""
+while IFS= read -r line; do
+  cleaned="${line/ \[selected\]/}"
+  if [[ "$cleaned" =~ (workspace:[0-9]+)[[:space:]]+(.*[^[:space:]])[[:space:]]*$ ]]; then
+    ref="${BASH_REMATCH[1]}"
+    name="${BASH_REMATCH[2]}"
+    if [ "$name" = "$WORKSPACE_NAME" ]; then
+      existing_ws="$ref"
+      break
+    fi
+  fi
+done < <(cmux list-workspaces 2>/dev/null || true)
+
+if [ -n "$existing_ws" ]; then
+  first_surface=$(cmux list-pane-surfaces --workspace "$existing_ws" 2>/dev/null \
+    | grep -oE 'surface:[0-9]+' | head -1 || true)
+
+  if [ -n "$first_surface" ] && cmux browser navigate "$URL" --surface "$first_surface" >/dev/null 2>&1; then
+    cmux select-workspace --workspace "$existing_ws" >/dev/null
+    exit 0
+  fi
+
+  cmux new-pane --type browser --url "$URL" --workspace "$existing_ws" >/dev/null
+  cmux select-workspace --workspace "$existing_ws" >/dev/null
+  exit 0
+fi
+
+ws_line=$(cmux new-workspace --name "$WORKSPACE_NAME")
+ws=$(echo "$ws_line" | grep -oE 'workspace:[0-9]+' | head -1)
+cmux new-pane --type browser --url "$URL" --workspace "$ws" >/dev/null
+cmux select-workspace --workspace "$ws" >/dev/null

@@ -1,0 +1,22 @@
+[user]
+	name = Spencer Franklin
+	email = 85589251+spencerf2@users.noreply.github.com
+
+[core]
+	excludesfile = ~/.gitignore_global
+
+[init]
+	defaultBranch = main
+
+[alias]
+	lola = log --graph --decorate --pretty=oneline --abbrev-commit --all
+
+[filter "lfs"]
+	required = true
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+	process = git-lfs filter-process
+
+# Include last to overwrite above.
+[include]
+	path = ~/.gitconfig.local

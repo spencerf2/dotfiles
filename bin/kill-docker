@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# kill-docker — force-quit a wedged Docker Desktop so it can relaunch cleanly.
+#
+# Kills every process launched from the Docker.app bundle (backend, VM, helpers),
+# with a graceful SIGTERM first and SIGKILL for anything that ignores it.
+# Deliberately leaves com.docker.vmnetd alone: it's a root LaunchDaemon under
+# /Library/PrivilegedHelperTools, managed by launchd, and not part of the wedge.
+#
+# Run this only when Docker is already stuck — it force-quits a healthy Docker too.
+
+set -uo pipefail
+
+# Anchored at the start of argv[0] so it matches only processes *launched from*
+# the bundle, never an editor/terminal that merely has the path as an argument.
+bundle='^/Applications/Docker\.app/'
+
+# Nudge the UI to quit first (no-op if it isn't running or is already hung).
+osascript -e 'quit app "Docker"' 2>/dev/null || true
+
+pids=$(pgrep -f "$bundle" || true)
+if [[ -z "$pids" ]]; then
+  echo "No Docker.app processes running — nothing to do."
+  exit 0
+fi
+
+echo "About to terminate these Docker processes:"
+ps -o pid,etime,command -p $pids
+
+echo "Sending SIGTERM…"
+kill $pids 2>/dev/null || true
+sleep 3
+
+survivors=$(pgrep -f "$bundle" || true)
+if [[ -n "$survivors" ]]; then
+  echo "These ignored SIGTERM — force-killing:"
+  ps -o pid,command -p $survivors
+  kill -9 $survivors 2>/dev/null || true
+  sleep 1
+fi
+
+if pgrep -f "$bundle" >/dev/null; then
+  echo "⚠️  Still running after SIGKILL:"
+  ps -o pid,command -p "$(pgrep -f "$bundle")"
+  exit 1
+fi
+
+echo "✅ All Docker.app processes cleared. Safe to relaunch Docker Desktop."

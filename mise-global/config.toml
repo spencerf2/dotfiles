@@ -1,0 +1,15 @@
+[tools]
+go = "latest"
+node = "lts"
+pnpm = "10.16.0"
+python = "3.12"
+
+[settings]
+idiomatic_version_file_enable_tools = ["python"]
+# Safety net for tools without a per-tool minimum_release_age (per-tool values
+# override this).
+minimum_release_age = "24h"
+# mise-versions.jdx.dev / api.github.com can respond slowly to mise's client
+# (curl is fine); the 20s default timed out and upgrades silently no-op'd with
+# "No versions found".
+fetch_remote_versions_timeout = "60s"

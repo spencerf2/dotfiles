@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Claude Code local settings
+**/.claude/settings.local.json
+
+# Personal spec/notes directory (both directory and symlinks)
+.sfs/
+.sfs
+
+# Lavish Editor HTML artifacts
+.lavish/
+
+# Personal Claude Code overlay, symlinked per engineering repo
+CLAUDE.local.md
