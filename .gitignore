@@ -1,0 +1,2 @@
+# cmux leaves this beside cmux.json whenever it saves a setting.
+cmux/*.lock
